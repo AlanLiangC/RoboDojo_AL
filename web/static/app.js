@@ -43,6 +43,18 @@ const labels = {
   xvla: ["X-VLA", "末端位姿 · 30 步预测", "xvla", 2],
   vpp2: ["VPP2", "Video + Action2B · EE16 · 24 步重规划", "wave", 1],
   fastwam: ["FastWAM", "关节控制 · 24 步预测", "bolt", 3],
+  sgr_general: ["SGR-WAM · 多任务", "独立模型，按预测的语义后果选择候选", "target", 0],
+  sgr_general_first: ["SGR-WAM · 首候选", "同一联合模型，只记录分数", "target", 2],
+  sgr_bc: ["SGR-WAM · 动作基线", "只训练动作生成，未使用语义标签", "target", 1],
+  sgr: ["SGR 投币原型", "腕部图像预测结果，必要时重抓", "target", 0],
+  sgr_open: ["SGR-WAM 对照", "只记录预测，始终向前执行", "target", 2],
+  sgr_miss: ["SGR-WAM 空抓实验", "首次下探受限，允许重抓", "target", 3],
+  sgr_miss_open: ["SGR-WAM 空抓对照", "首次下探受限，始终向前执行", "target", 3],
+  sgr_probe: ["SGR-WAM 单分数", "仅按搬运分数决定是否重抓", "target", 1],
+  sgr_probe_miss: ["SGR-WAM 单分数空抓", "首次下探受限，只用搬运分数", "target", 3],
+  sgr_fastwam: ["FastWAM + SGR", "首次未带起时由小模型接管", "bolt", 0],
+  sgr_fastwam_open: ["FastWAM + SGR 对照", "记录搬运分数，保留原动作块", "bolt", 2],
+  sgr_fastwam_refresh: ["FastWAM 即时重规划", "低分时清空缓存，原模型立即重算", "bolt", 1],
   adaptive: ["DojoNet A", "继承 G · 腕部视觉动态修正", "wave", 0],
   coupled: ["Coupled", "实验 · 双臂共享视觉反馈", "wave", 2],
   blackbox: ["BlackBox", "实验 · 零训练随机循环网络", "wave", 2],
@@ -193,6 +205,17 @@ function configure(benchmark = "RoboDojo", record) {
 function builtinHint(policy) {
   if (dojo() && !catalog.builtins.includes(policy)) return "正在检查策略权重";
   if (policy === "coinik") return "81 个手填参数 · 双臂逆运动学";
+  if (policy === "sgr_bc") return "独立动作模型 · 本地权重 · 三路 RGB 和双臂状态";
+  if (policy.startsWith("sgr_general")) return "独立世界动作模型 · 本地联合权重 · 同时生成并评估多个动作块";
+  if (policy.startsWith("sgr")) {
+    const transfer = policy.includes("fastwam");
+    const timing = policy.endsWith("refresh");
+    const mode = timing ? "只提前重规划 · FastWAM 020000 · 权重种子 0" : transfer ? "迁移实验 · FastWAM 020000 · 权重种子 0" :
+      policy.includes("miss") ? "干扰实验 · 不计入标准评测" : "标准场景 · 158 万参数";
+    const page = timing ? "sgr-review/timing/" : transfer ? "sgr-review/fastwam.html" : "sgr-review/";
+    return mode + ((timing ? catalog.sgrTiming : transfer ? catalog.sgrTransfer : catalog.sgrReview)
+      ? `　<a href="${page}" target="_blank" rel="noopener" style="color:var(--mint)">对照回放 ↗</a>` : "");
+  }
   const coin = ["1.38M 参数 · 三路 RGB · ONNX", "coin", "双版回放"];
   const review = {
     dojonet: coin,
@@ -703,6 +726,57 @@ function reportRun(j) {
         }),
     );
 }
+function decisions(job, episode) {
+  const section = $("decisions");
+  section.hidden = !job?.decisions;
+  if (section.hidden) return;
+  const rows = job.decisions.filter((d) => d.episode === (episode || job.progress.episode));
+  const action = { retry: "重新抓取", carry: "继续搬运", hold: "停止推进", rescan: "重新观察并接管", refresh: "即时重规划" };
+  const bar = (key, value) => {
+    const pct = (Number(value) * 100).toFixed(1);
+    return `<span class="forecast">${key} <b>${pct}%</b><i style="--amount:${pct}%"></i></span>`;
+  };
+  if (job.policy === "sgr_bc" || job.policy.startsWith("sgr_general")) {
+    const meta = job.weights || {};
+    const split = {seen: "训练任务", held_out: "整任务留出", new: "新任务"}[meta.taskSplit] || "";
+    const progress = {push_T: "接近目标 ≥ 1 cm", press_by_number: "按键检查推进",
+      insert_tubes: "试管抬升 ≥ 3 cm", stack_blocks: "积木抬升 ≥ 3 cm", deposit_coin: "硬币抬升 ≥ 3 cm"}[job.task];
+    const goal = {native: "原生任务进展", lift: "刚体抬升", move: "刚体移动",
+      progress: progress && job.task !== "press_by_number" ? progress + " 或原生进展" : progress || "局部进展（迁移）"}[meta.objective] || "标注事件";
+    const caption = job.policy === "sgr_bc" ? "动作基线" : goal + " · " + (meta.decision === "rank" ? "按分数选择" : "保留首候选");
+    const formatScore = score => score > 0 && score < 0.001 ? (score * 100).toExponential(1) : (score * 100).toFixed(1);
+    const events = rows.map((d) => {
+      const scores = d.scores.map((score, i) =>
+        `<span class="${i === d.selected ? "selected" : ""}" title="候选 ${i+1} 预测分数 ${Number(score).toPrecision(5)}">${i+1} · ${formatScore(score)}%</span>`).join("");
+      return `<button type="button" class="wam-step" data-step="${Number(d.step)}" ${episode ? 'title="定位到规划帧"' : "disabled"}>
+        <span>${episode ? icon("play", 13) : ""}${Number(d.step)} 步</span>
+        <span>预测 ${Number(d.horizon)} 步 · 执行 ${Number(d.execute)} 步</span>
+        <span class="wam-scores">${scores || "未训练后果预测"}</span>
+        <strong>选用 ${Number(d.selected)+1} 号</strong></button>`;
+    }).join("");
+    updateHtml("decisions",
+      `<div class="row"><b>${caption}</b><span class="grow"></span>${split} ${meta.step ? "· 训练 " + Number(meta.step) + " 步" : ""}</div>` +
+      `<div class="wam-events">${events || "等待模型生成第一个动作块"}</div>`);
+    return;
+  }
+  const transfer = job.policy.includes("fastwam");
+  const caption = job.policy.endsWith("refresh") ? "原模型重算" : transfer ? "FastWAM 迁移" : job.policy.includes("miss") ? "首次下探受限" : "无干扰";
+  const mode = job.policy.endsWith("open") ? "只记录预测" : job.policy.includes("probe") ? "只用搬运分数" : "语义决策";
+  updateHtml("decisions",
+    `<div class="row"><b>${caption} · ${mode}</b><span class="grow"></span>${transfer ? "小模型对搬运的预测分数" : "预测 60 步后硬币抬高至少 8 cm 的概率"}</div>` +
+    (rows.length ? rows.map((d) =>
+      `<button type="button" data-step="${Number(d.step)}" ${episode ? 'title="定位到判断帧"' : "disabled"}>
+      <span>${episode ? icon("play", 13) : ""}${Number(d.step)} 步 · ${d.hand === "left" ? "左腕" : "右腕"}</span>
+      ${bar("搬运", d.carry)}${d.decision === "refresh" ? "<span>丢弃 " + Number(d.discarded) + " 步</span>" : d.attempt > 1 ? "<span>重抓次数已用完</span>" : transfer || job.policy.includes("probe") ? "<span>仅检查搬运</span>" : bar("重抓", d.retry)}
+      <strong>${transfer && d.attempt === 1 && d.decision === "carry" ? "保留原动作块" : action[d.decision]}</strong></button>`).join("")
+      : `<span>${running(job) ? "等待短抬升后的腕部观测" : "本回合没有记录到夹取判断"}</span>`));
+}
+$("decisions").onclick = (event) => {
+  const button = event.target.closest("button[data-step]");
+  if (!button || button.disabled) return;
+  video.pause();
+  video.currentTime = (Number(button.dataset.step) + 0.5) / 25;
+};
 function monitor(j) {
   const p = j?.progress || {},
     rs = j?.results || [],
@@ -712,6 +786,7 @@ function monitor(j) {
   const options = rs.map((r, i) => option(i + 1, "回合 " + (i + 1) + (r.success ? " ✓" : " ×"))).join("");
   updateHtml("episode", (live ? option("live", "实时画面") : "") + options);
   const ep = live && $("episode").value === "live" ? 0 : +$("episode").value;
+  decisions(j, ep);
   const link = ep ? base + ep + ".mp4" : p.frame ? base + "live.jpg" : "";
   if (mediaKey !== link) {
     video.pause();

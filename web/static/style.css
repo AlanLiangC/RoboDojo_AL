@@ -1382,3 +1382,83 @@ pre {
     gap: 3px;
   }
 }
+#decisions {
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+#decisions .row {
+  margin-bottom: 7px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#decisions b {
+  color: var(--text);
+}
+#decisions button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 20px;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  padding: 8px 0;
+  color: var(--muted);
+  height: auto;
+  font: inherit;
+  opacity: 1;
+}
+#decisions button:disabled { cursor: default; }
+#decisions button:enabled:hover,
+#decisions button:enabled:focus-visible {
+  color: var(--text);
+  background: var(--field);
+}
+#decisions button span:first-child,
+#decisions .forecast {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#decisions strong { color: var(--mint); }
+#decisions .forecast { flex-wrap: wrap; }
+#decisions .forecast b { font: 12px var(--mono); }
+#decisions .forecast i {
+  height: 4px;
+  flex: 1 1 20px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--blue) var(--amount), var(--line) var(--amount));
+}
+#decisions .forecast:nth-child(3) i {
+  background: linear-gradient(to right, #ffb778 var(--amount), var(--line) var(--amount));
+}
+@media (max-width: 800px) {
+  #decisions { padding: 12px 14px; }
+  #decisions button { grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  #decisions strong { grid-row: 1; grid-column: 2; text-align: right; }
+}
+#decisions .wam-events {
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#decisions button.wam-step {
+  grid-template-columns: 74px minmax(110px, 1fr) minmax(160px, 2fr) auto;
+  gap: 10px;
+  padding-right: 8px;
+}
+#decisions .wam-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font: 11px var(--mono);
+}
+#decisions .wam-scores .selected { color: var(--mint); }
+@media (max-width: 920px) {
+  #decisions button.wam-step { grid-template-columns: 1fr auto; }
+  #decisions button.wam-step strong { grid-row: 1; grid-column: 2; }
+  #decisions .wam-step > span:nth-child(2),
+  #decisions .wam-scores { grid-column: 1 / -1; }
+}

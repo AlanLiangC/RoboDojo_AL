@@ -7,12 +7,13 @@ from urllib.parse import urlparse
 
 import yaml
 
-from web.common import COIN_POLICIES, ROOT, command, save
+from web import sgr_general
+from web.common import COIN_POLICIES, ROOT, SGR_CHECKPOINT, SGR_FASTWAM, SGR_POLICIES, command, save
 from web.weights import BASE, family, processor, root_for, selected
 
 
 def policy_name(cfg):
-    return family(cfg["policy"])
+    return "SGR_WAM" if cfg["policy"] in (*SGR_POLICIES, *sgr_general.MODES) else family(cfg["policy"])
 
 
 def model_config(folder, cfg, port):
@@ -23,7 +24,7 @@ def model_config(folder, cfg, port):
     action = "ee" if name in ("X_VLA", "VPP2") else "joint"
     task = cfg["task"].removesuffix("_random")
     seed = cfg["seed"]
-    root = root_for(name, cfg) if name != "demo_policy" else None
+    root = root_for(name, cfg) if name not in ("SGR_WAM", "demo_policy") else None
     model.update(
         port=port,
         host="127.0.0.1",
@@ -34,7 +35,44 @@ def model_config(folder, cfg, port):
         seed=cfg["seed"],
         action_dim=get_action_dim("arx_x5", action),
     )
-    if name == "ACT":
+    if cfg["policy"] in sgr_general.MODES:
+        sgr_general.configure(model, folder, cfg)
+    elif name == "SGR_WAM":
+        import hashlib
+
+        decision, intervention = SGR_POLICIES[cfg["policy"]]
+        model.update(checkpoint_path=str(SGR_CHECKPOINT), decision=decision, intervention=intervention)
+        world = SGR_CHECKPOINT / "world.safetensors"
+        actor = SGR_CHECKPOINT / "actor.safetensors"
+        motor = ROOT / "checkpoints/Adaptive/model.safetensors"
+        files = (world, actor, motor)
+        extra = {}
+        if cfg["policy"] in SGR_FASTWAM:
+            # Layout seed varies independently of this fixed reference checkpoint.
+            ref = model_config(folder, dict(cfg, policy="fastwam", seed=0), port)
+            model["fastwam"] = ref
+            from pathlib import Path
+
+            files += (Path(ref["checkpoint_path"]), Path(ref["dataset_stats_path"]))
+            extra = dict(base="FastWAM step_020000", baseSeed=0, basePath=ref["checkpoint_path"])
+        save(
+            folder / "weights.json",
+            dict(
+                name=name,
+                revision=hashlib.sha256(world.read_bytes()).hexdigest(),
+                actor=hashlib.sha256(actor.read_bytes()).hexdigest(),
+                motor=hashlib.sha256(motor.read_bytes()).hexdigest(),
+                source="project",
+                files=len(files),
+                bytes=sum(path.stat().st_size for path in files),
+                downloadBytes=0,
+                path=str(SGR_CHECKPOINT),
+                decision=decision,
+                intervention=intervention,
+                **extra,
+            ),
+        )
+    elif name == "ACT":
         os.environ["ACT_ACTION_DIM"] = str(model["action_dim"])
         directory = root / f"act-RoboDojo-{task}/arx_x5-100-joint"
         alias = folder / "checkpoint"
@@ -117,6 +155,10 @@ async def serve():
             from web.vpp2_runtime import load
 
             model = load(model_cls, settings)
+        elif cfg["policy"] in SGR_FASTWAM:
+            from web.sgr_transfer import Transfer
+
+            model = Transfer(settings)
         else:
             model = model_cls(settings)
     server = PolicyServer(model, PolicyServerConfig(host="127.0.0.1", port=0))

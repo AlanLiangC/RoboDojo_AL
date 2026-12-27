@@ -18,11 +18,25 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 import yaml
 
-from web.common import COIN_POLICIES, ROOT, RUNS, RUNTIME, TWIN, progress, read, save
-from web.weights import ADAPTERS, INDEX, KEYS, REVISION, compatible, family, policies, usable
+from web import sgr_general
+from web.common import (
+    COIN_POLICIES,
+    ROOT,
+    RUNS,
+    RUNTIME,
+    SGR_CHECKPOINT,
+    SGR_FASTWAM,
+    SGR_POLICIES,
+    TWIN,
+    progress,
+    read,
+    save,
+)
+from web.weights import ADAPTERS, INDEX, KEYS, REVISION, compatible, family, policies, selected, source, usable
 
 STATIC = Path(__file__).parent / "static"
 ADAPTIVE_REVIEW = ROOT / "eval_result/Adaptive/review"
+SGR_REVIEW = ROOT / "eval_result/SGR_WAM/review"
 COUPLED_REVIEW = ROOT / "eval_result/Coupled/review"
 BLACK_REVIEW = ROOT / "eval_result/BlackBox/review"
 REVIEW = ROOT / "eval_result/DojoNetG/review"
@@ -46,6 +60,15 @@ def catalog():
         ] + ["zero"]
         if task == "deposit_coin":
             dojo[task][:0] = list(COIN_POLICIES)
+            if (
+                (SGR_CHECKPOINT / "world.safetensors").is_file()
+                and (SGR_CHECKPOINT / "actor.safetensors").is_file()
+                and (ROOT / "checkpoints/Adaptive/model.safetensors").is_file()
+                and (ROOT / "XPolicyLab/policy/SGR_WAM/model.py").is_file()
+                and (RUNTIME / "vla/bin/python").is_file()
+            ):
+                transfer = usable("fastwam") and source("FastWAM", selected("FastWAM", task, 0)) != "remote"
+                dojo[task][:0] = [k for k in SGR_POLICIES if k not in SGR_FASTWAM or transfer]
         limits[task] = settings["tasks"].get(task, {}).get("eval_nums", settings["common"]["eval_nums"])
     twin = {
         p.stem: ["expert", "nearest"]
@@ -95,6 +118,11 @@ def summary(folder):
         results=[r for r in results if r],
         progress=read(folder / "progress.json", {}),
         weights=read(folder / "weights.json"),
+        **(
+            {"decisions": read(folder / "decisions.json", [])}
+            if cfg["policy"] in (*SGR_POLICIES, *sgr_general.MODES)
+            else {}
+        ),
     )
 
 
@@ -152,6 +180,8 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+if SGR_REVIEW.is_dir():
+    app.mount("/sgr-review", StaticFiles(directory=SGR_REVIEW, html=True), name="sgr-review")
 if ADAPTIVE_REVIEW.is_dir():
     app.mount("/adaptive-review", StaticFiles(directory=ADAPTIVE_REVIEW, html=True), name="adaptive-review")
 if COUPLED_REVIEW.is_dir():
@@ -170,11 +200,14 @@ def index():
 @app.get("/api/catalog")
 def options():
     return dict(
-        benchmarks=app.state.catalog,
+        benchmarks=sgr_general.with_policies(app.state.catalog),
         gpu=GPU,
         count=len(INDEX["weights"]),
         revision=REVISION,
-        builtins=["zero", *COIN_POLICIES],
+        builtins=["zero", *COIN_POLICIES, *SGR_POLICIES, *sgr_general.MODES],
+        sgrReview=(SGR_REVIEW / "index.html").is_file(),
+        sgrTransfer=(SGR_REVIEW / "fastwam.html").is_file(),
+        sgrTiming=(SGR_REVIEW / "timing/index.html").is_file(),
         adaptiveReview=(ADAPTIVE_REVIEW / "index.html").is_file(),
         coupledReview=(COUPLED_REVIEW / "index.html").is_file(),
         blackReview=(BLACK_REVIEW / "index.html").is_file(),
@@ -235,7 +268,7 @@ def require_ui(request):
 @app.post("/api/jobs", status_code=201)
 def launch(cfg: Config, request: Request):
     require_ui(request)
-    bench = app.state.catalog.get(cfg.benchmark)
+    bench = sgr_general.with_policies(app.state.catalog).get(cfg.benchmark)
     if (
         not bench
         or cfg.suite not in bench["suites"]
@@ -244,10 +277,15 @@ def launch(cfg: Config, request: Request):
         or cfg.episodes > bench["maxEpisodes"][cfg.task]
         or (
             cfg.benchmark == "RoboDojo"
-            and cfg.policy not in ("zero", *COIN_POLICIES)
+            and cfg.policy not in ("zero", *COIN_POLICIES, *SGR_POLICIES, *sgr_general.MODES)
             and not compatible(family(cfg.policy), cfg.task, cfg.seed)
         )
-        or (cfg.fetch and (cfg.policy in ("zero", *COIN_POLICIES) or cfg.benchmark != "RoboDojo"))
+        or (
+            cfg.fetch
+            and (
+                cfg.policy in ("zero", *COIN_POLICIES, *SGR_POLICIES, *sgr_general.MODES) or cfg.benchmark != "RoboDojo"
+            )
+        )
     ):
         raise HTTPException(422, "任务、策略、回合数或种子不可用")
     return submit(cfg, "eval")

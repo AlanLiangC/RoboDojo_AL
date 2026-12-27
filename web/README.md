@@ -20,6 +20,43 @@ bash web/stop.sh                 # 停止服务和当前测评，释放端口
 3. 指标按已结束的有效回合计算。结束后选择回合播放或下载 MP4。点击历史记录会恢复对应配置，「导出 JSON」保存当前记录的配置、状态和逐回合结果。
 4. 试用训练好的策略时，选择 RoboDojo、`deposit_coin`、ACT 时序聚合、种子 0。一次只运行一个任务，默认使用 GPU 0。停止任务时会终止同一进程组的模型、仿真和编码器，已完成的回合保留。关闭浏览器不会停止任务。
 
+## 独立多任务 SGR-WAM
+
+本机已有五任务联合模型。选择 RoboDojo、ARX X5 和 **SGR-WAM · 多任务**，查看[实际投币回放](http://127.0.0.1:7860/#b557f102316d4225)或[按键回放](http://127.0.0.1:7860/#32ec5d81d5f143ac)。参见[独立测试报告](../../SGR-WAM/docs/experiments/closed_loop.md)和[训练手册](../../SGR-WAM/docs/training.md)。服务根据本地检查点清单和权重摘要启用策略。没有检查点时不会展示随机模型。模型可在所有已登记的 RoboDojo 任务上调用，结果页区分训练任务、整任务留出与新任务。
+
+| 策略标识 | 默认目录，相对于 SGR-WAM | 动作选择 |
+| --- | --- | --- |
+| `sgr_bc` | `checkpoints/bc` | 动作基线，始终使用第一条候选 |
+| `sgr_general_first` | `checkpoints/general` | 联合模型，评分后仍使用第一条 |
+| `sgr_general` | `checkpoints/general` | 联合模型，选择后果分数最高的候选 |
+
+每个目录需要 `policy.json` 和 `policy.safetensors`。启动服务前可用 `SGR_BC_CHECKPOINT`、`SGR_WAM_CHECKPOINT` 分别指定自定义目录。若模型代码位于工作空间其他位置，设置 `SGR_ROOT`。由服务端选择路径，接口不接受任意文件路径。内置策略使用本地权重，请不要传 `fetch=true`。
+
+回放下方按规划时刻列出所有候选分数，点击一行可定位对应画面。分数对应训练时选择的事件，可能是原生任务进展，也可能是刚体运动。动作基线只显示规划时刻和候选编号。更换检查点后刷新页面即可重新识别。已发起的任务仍使用启动时载入的权重。
+
+## 早期投币实验的夹取决策
+
+在测评工作台选 RoboDojo、`deposit_coin` 和 ARX X5。下表只适用于早期投币模型。下表中的标识也可用于 `POST /api/jobs`，保持 `fetch` 关闭。
+
+| 场景 | 根据腕部画面决定 | 只记录预测 | 区别 |
+| --- | --- | --- | --- |
+| 正常 | `sgr` | `sgr_open` | 共享小模型、初始动作和运动控制 |
+| 首次下探受限 | `sgr_miss` | `sgr_miss_open` | 仅首次下探受限，夹爪正常闭合。单列干扰实验 |
+| 单分数，正常 | `sgr_probe` | `sgr_open` | 仅按搬运分数决定是否重抓，第二次仍低分则停 |
+| 单分数，首次下探受限 | `sgr_probe_miss` | `sgr_miss_open` | 同一扰动，不使用重抓分数 |
+| FastWAM 自然回合 | `sgr_fastwam` | `sgr_fastwam_open` | 前者可丢弃动作块并交由小模型接管，后者保留全程 FastWAM |
+| FastWAM 即时重规划 | `sgr_fastwam_refresh` | `sgr_fastwam_open` | 低分时提前重算一次，原模型全程执行。界面记录丢弃的步数 |
+
+播放回合时点下方的判断记录，录像会定位到那一步。每条记录包括哪只手、搬运分数、实际动作。小模型首次还显示原地重抓分数。分数针对执行选项后第 60 步硬币高出初始位置至少 8 厘米的事件。每个回合最多重抓一次，最终成功看原生判分。服务将判断写入该次运行的 `decisions.json`，可从 `GET /api/jobs/{id}` 的 `decisions` 读取。
+
+[小模型配对回放](http://127.0.0.1:7860/sgr-review/)、[FastWAM 接管回放](http://127.0.0.1:7860/sgr-review/fastwam.html)、[即时重规划回放](http://127.0.0.1:7860/sgr-review/timing/)和[局部证据实验](http://127.0.0.1:7860/sgr-review/cues.html)由 [SGR-WAM 报告脚本](../../SGR-WAM/README.md)生成。回放中的硬币高度是事后测量。模型运行时只读相机和机器人状态。
+
+多卡环境下，`EVAL_GPU=5 bash web/start.sh --background` 会将对应的 CUDA 设备映射到进程内的 0 号，同时把全局 Vulkan 渲染设备配置为 5。如果机器的 Vulkan 枚举顺序和 CUDA 不同，启动时可另设 `VULKAN_GPU`。更换设备前先确认没有正在进行的评测。
+
+默认读取相邻的 `SGR-WAM/checkpoints/coin/`、本项目的 `checkpoints/Adaptive/model.safetensors` 和 [SGR_WAM 适配器](../XPolicyLab/policy/SGR_WAM/README.md)。可用 `SGR_ROOT` 指向模型项目绝对路径。FastWAM 迁移项仅在本机有 FastWAM 和配套基模时出现，全部布局固定使用种子 0 的 step 020000 权重。它另占用大模型显存。新增本地权重后，先确认没有任务在跑，再重启工作台以更新策略列表。
+
+要观察另一轮训练，启动前设置 `SGR_CHECKPOINT` 为新检查点的绝对目录，例如在 `RoboDojo_AL` 执行 `SGR_CHECKPOINT="$(realpath ../SGR-WAM/checkpoints/iteration)" bash web/start.sh --background`。工作台记录每次加载的目录和权重摘要。配对回放始终对应离线报告中冻结的版本。
+
 ## 选择和下载策略
 
 1. 在[策略库](http://127.0.0.1:7860/#library)选 RoboDojo 任务和种子，按模型名搜索，或筛选「可测评」「本地已有」「需下载」。目录取自 [RoboDojo 官方权重仓库](https://huggingface.co/datasets/RoboDojo-Benchmark/RoboDojo/tree/7289160159f99f9a65d3dc56921b053e14676326/ckpt/RoboDojo) 的固定版本，共 48 个条目。打开详情可查看可用种子、文件大小和原始仓库。没有对应种子时，卡片会明确显示匹配到的种子。

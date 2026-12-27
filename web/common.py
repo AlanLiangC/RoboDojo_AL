@@ -16,6 +16,24 @@ COIN_POLICIES = {
     "coupled": "Coupled",
     "adaptive": "Adaptive",
 }
+# Local policies with an XPolicyLab adapter and no download step. Each
+# perturbation is a distinct, explicit experiment rather than a benchmark run.
+SGR_POLICIES = {
+    "sgr": ("world", "none"),
+    "sgr_open": ("open", "none"),
+    "sgr_miss": ("world", "shallow"),
+    "sgr_miss_open": ("open", "shallow"),
+    "sgr_probe": ("probe", "none"),
+    "sgr_probe_miss": ("probe", "shallow"),
+    "sgr_fastwam": ("world", "none"),
+    "sgr_fastwam_open": ("open", "none"),
+    "sgr_fastwam_refresh": ("refresh", "none"),
+}
+SGR_FASTWAM = {key for key in SGR_POLICIES if key.startswith("sgr_fastwam")}
+SGR_ROOT = Path(os.getenv("SGR_ROOT", ROOT.parent / "SGR-WAM")).resolve()
+# Only the service operator may select an alternative local fit. Never resolve
+# a filesystem path supplied by an HTTP client.
+SGR_CHECKPOINT = Path(os.getenv("SGR_CHECKPOINT", SGR_ROOT / "checkpoints" / "coin")).resolve()
 RUNS = ROOT / "eval_result" / "web"
 
 
