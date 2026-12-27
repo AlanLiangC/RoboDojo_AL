@@ -15,6 +15,7 @@ Dev/
 Untitled
 
 # ── Runtime outputs (regenerated; eval_result is mounted at runtime) ──
+.runtime/
 eval_result/
 smoke_results/
 docker/smoke_logs/
@@ -38,6 +39,8 @@ third_party/**/build/
 third_party/**/*.egg-info/
 
 # ── Policy model weights / checkpoints (policy runtime lives outside) ─
+XPolicyLab/policy/VPP2/upstream/
+XPolicyLab/policy/VPP2/config.json
 **/checkpoints/
 **/*.pt
 **/*.pth

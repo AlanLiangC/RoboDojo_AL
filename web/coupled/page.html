@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coupled · 同场实验</title>
+<style>
+@font-face{font-family:Han;src:url(han.ttf)}
+:root{color-scheme:dark;--fg:#edf0fa;--muted:#acb6c9;--lime:#b8ed84;--line:#2a3341;--bg:#10151e}
+*{box-sizing:border-box}
+body{margin:0;background:#090c12;color:var(--fg);font:15px/1.65 system-ui,Han,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1460px;width:94vw;margin:30px auto}
+header,.bar,nav,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{margin-bottom:18px}
+section,footer{margin-top:26px;border-top:1px solid var(--line);padding-top:18px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,3vw,38px);letter-spacing:-1px}h2{font-size:21px}h3{font-size:16px}p,small{color:var(--muted)}
+.kicker{font:13px monospace;letter-spacing:2px;color:var(--lime);margin-bottom:8px}
+a{text-decoration:none;color:#a1c6ff}a:hover{text-decoration:underline}
+select,button{font:inherit;padding:6px 12px;border:1px solid #374255;background:#171f2c;color:var(--fg);border-radius:8px;cursor:pointer}
+button:hover,select:hover{border-color:var(--lime)}
+#play{background:var(--lime);color:#0f210e;font-weight:bold;min-width:75px}
+#seek{accent-color:var(--lime);flex:1;min-width:64px}
+output{font-family:monospace}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+article{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+video,canvas{display:block;width:100%;border-radius:6px;background:#06090e;margin:10px 0;cursor:pointer}
+video{aspect-ratio:2}canvas{height:86px}
+#tiles article{border-top:2px solid var(--accent)}
+#tiles h3,#matrices h3{color:var(--accent)}
+aside{border-left:2px solid var(--lime);padding-left:12px;color:var(--muted);font-size:14px}
+.matrix{display:grid;grid-template-columns:repeat(9,1fr);text-align:center;gap:3px;font:clamp(10px,.94vw,14px)/2.2 monospace;margin:12px auto;color:var(--muted)}
+.matrix span{border-radius:3px} .matrix .self{outline:1px solid var(--lime)}
+#readout{background:var(--bg);padding:14px;border-radius:12px;margin:12px 0}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}
+td,th{padding:7px 2px;border-bottom:1px solid var(--line)}
+th{color:var(--muted)}td:first-child,th:first-child{text-align:left}
+#dev{display:flex;gap:10px;flex-wrap:wrap}footer{font-size:14px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}main{margin:16px auto;max-width:655px}body,button,select{font-size:13px}article{padding:10px}.matrix{font-size:13px;max-width:440px}canvas{height:60px}.bar,nav{gap:7px}table{font-size:12px}h2{font-size:18px}#play{min-width:54px}}
+</style>
+<main>
+<header><div><div class="kicker">ROBODOJO　/　COUPLED　·　02</div><h1>换个布局，动作会跟着变吗？</h1>
+<p>投币任务　·　种子 1　·　8 个留出布局　·　每组使用相同布局编号</p></div>
+<nav><select aria-label="选择布局" id="layout"></select><button id="next">下一局 →</button></nav></header>
+<div class="grid" id="tiles"></div>
+<div class="bar"><button id="play">播放</button><input id="seek" type="range" value="0" min="0" aria-label="同步进度"><output id="step"></output>
+<select id="rate" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<p id="error" role="status"></p>
+<p>曲线为左爪减右爪的开度指令，上方表示左爪张得更开。点击曲线同步跳转。相关系数是同组 8 条曲线的 28 对 Pearson 相关系数均值。左爪开度比较使用原始指令，曲线显示至小数点后三位。</p>
+<section>
+<h2>01　轨迹更靠近本局硬币吗？</h2>
+<p>行是动作轨迹，列是硬币初始位置。数值为两只夹爪在整局中的最近估计距离，单位毫米。颜色越亮越近，绿色边框标明本局配对。</p>
+<div class="grid" id="matrices"></div>
+<aside>距离由记录的关节角离线估算。硬币可能移动，估计距离无法判定接触。将 8 个位置逐一重新分配，列出所有 40,320 种排列中平均距离不大于实际配对的比例。这是事后探索指标。</aside>
+</section>
+<section>
+<div class="bar"><h2>02　隐藏物体会改变动作吗？</h2><select id="metric" aria-label="诊断条件"><option value="cross">跨顺序 · 三选一</option><option value="sham">全可见对照 · 三选一</option><option value="binary">硬币和支架 · 二选一</option></select></div>
+<div id="readout"><table><thead><tr><th>变化向量</th><th>BlackBox</th><th>Coupled</th><th>关反馈</th></tr></thead><tbody id="scores"></tbody></table></div>
+<aside id="null" hidden></aside><p>仅在独立的初始画面中隐藏硬币、支架或存钱罐，比较各层变化与其他布局中变化方向的相似性。不同布局轮换隐藏次序，再倒序交叉匹配。空对照只重复渲染。三选一随机参照为 33.3%，二选一为 50%。同一画面重复推理 12 步，关节输入为零，无法测到实际运动触发的反馈。</p>
+</section>
+<section><h2>03　只关掉当前一步的反馈，会改变多少？</h2>
+<article style="margin:12px 0"><table><thead><tr><th>关掉的信号</th><th>关节均值</th><th>夹爪均值</th><th>夹爪 P95</th></tr></thead><tbody id="impact"></tbody></table></article>
+<p>逐步固定上一帧记忆、关节角和视觉输入，计算删掉指定项后的指令绝对差。关节按 12 维平均，夹爪按双手平均，开度范围 0 至 1。这里不累计后续动作的影响。<span id="verify"></span></p></section>
+<footer><div id="dev">开发版回放</div><nav><a href="freeze.json">冻结清单</a><a href="results.json">完整数据 ↗</a></nav></footer>
+</main>
+<script>
+const data=__REPORT__, $=id=>document.getElementById(id);
+const models=[['original','BlackBox','#8cb8ff','上一轮冻结版'],['test','Coupled','#b8ed84','共享连接和视觉变化反馈'],['static','关闭变化反馈','#ffbb86','保留循环记忆和当前画面']];
+const videos=[],charts=[];
+for(const [key,name,color,detail] of models){
+ const stats=data.metrics[key],rows=data.cases[key],gap=stats.distance;
+ const article=document.createElement('article');article.style.setProperty('--accent',color);
+ article.innerHTML='<div class="bar"><h3>'+name+'</h3><small>'+rows.filter(r=>r.success).length+' / 8 成功</small></div><small>'+detail+'</small><video muted playsinline preload="auto" aria-label="'+name+'"></video><div class="bar"><span></span><small>平均相关 '+stats.correlation.toFixed(3)+'</small></div><canvas width="700" height="145"></canvas><output></output><div><small>左爪开度更小　'+stats.left_smaller+' / '+stats.steps+' 步</small></div>';
+ $('tiles').append(article);
+ videos.push(article.querySelector('video'));charts.push(article.querySelector('canvas'));
+ const mat=document.createElement('article');mat.style.setProperty('--accent',color);
+ mat.innerHTML='<div class="bar"><h3>'+name+'</h3><small>排列占比 '+(100*gap.rank_fraction).toFixed(1)+'%</small></div><div class="matrix"></div><div class="bar"><span>本局 '+gap.actual.toFixed(1)+' mm</span><small>其他布局 '+gap.other.toFixed(1)+' mm</small></div>';
+ $('matrices').append(mat);
+ const grid=mat.querySelector('.matrix');
+ for(let r=-1;r<8;r++)for(let c=-1;c<8;c++){
+   const cell=document.createElement('span');grid.append(cell);
+   if(r<0||c<0){cell.textContent=r===c?'↘':20+Math.max(c,r);continue}
+   const d=gap.matrix[r][c],t=Math.exp(-d/85);
+   cell.textContent=Math.round(d);cell.style.background='rgba(123,216,192,'+(.04+.81*t)+')';cell.style.color=t>.64?'#021a17':'#e0f1ef';
+   if(r===c)cell.className='self';
+   cell.title='轨迹 '+(20+r)+'  →  位置 '+(20+c)+'　'+d.toFixed(2)+' mm';
+ }
+}
+for(let i=0;i<8;i++)$('layout').add(new Option('布局 '+(20+i),i));
+let playing=false,request=0,rows=[],limit=0,version=0;
+function draw(k){
+ k=Math.min(Math.max(k,0),limit);$('seek').value=k;$('step').value=(k+1)+' / '+(limit+1);
+ charts.forEach((cv,i)=>{
+   const g=cv.getContext('2d'),a=rows[i].grips;
+   g.clearRect(0,0,700,145);g.fillStyle='#404a5b';g.fillRect(0,72,700,1);
+   g.beginPath();a.forEach(([l,r],j)=>g.lineTo(699*j/limit,72-(l-r)*.069));
+   g.strokeStyle=models[i][2];g.lineWidth=2.7;g.stroke();g.fillStyle='#fff';g.fillRect(k*699/limit,0,2,145);
+   cv.nextElementSibling.value='L '+(a[k][0]/1000).toFixed(3)+'　R '+(a[k][1]/1000).toFixed(3);
+ });
+}
+function pause(){playing=false;cancelAnimationFrame(request);videos.forEach(v=>v.pause());$('play').textContent='播放'}
+function seek(k){pause();videos.forEach(v=>v.currentTime=k/25);draw(k)}
+function tick(){
+ if(!playing)return;
+ const time=videos[0].currentTime;
+ if(time>=(limit+1)/25||videos[0].ended){seek(limit);return}
+ videos.slice(1).forEach(v=>{if(!v.seeking&&Math.abs(v.currentTime-time)>.07)v.currentTime=time});
+ draw(Math.floor(time*25));request=requestAnimationFrame(tick);
+}
+async function toggle(){
+ if(playing){seek(Math.min(limit,Math.floor(videos[0].currentTime*25)));return}
+ if(+$('seek').value===limit)seek(0);
+ const token=version;
+ playing=true;$('play').textContent='暂停';
+ try{await Promise.all(videos.map(v=>v.play()));if(token===version&&playing)tick()}
+ catch(e){if(playing&&token===version){pause();$('error').textContent='视频加载失败，请检查回放文件。'}}
+}
+function select(){
+ pause();version++;$('error').textContent='';
+ rows=models.map(([key])=>data.cases[key][+$('layout').value]);
+ limit=Math.min(...rows.map(r=>r.steps))-1;$('seek').max=limit;
+ videos.forEach((v,i)=>{v.src=rows[i].clip;v.playbackRate=+$('rate').value;v.parentElement.querySelector('span').textContent=rows[i].score+' 分 · '+(rows[i].success?'成功':'失败')});
+ draw(0);
+}
+$('play').onclick=toggle;videos.forEach(v=>v.onclick=toggle);
+$('seek').oninput=e=>seek(+e.target.value);
+$('rate').onchange=e=>videos.forEach(v=>v.playbackRate=+e.target.value);
+$('layout').onchange=select;
+$('next').onclick=()=>{$('layout').value=(+$('layout').value+1)%8;select()};
+charts.forEach(cv=>cv.onclick=e=>seek(Math.round(limit*e.offsetX/cv.clientWidth)));
+function renderTable(){
+ const stats=data.diagnostics.test.null.pool;
+ $('null').hidden=$('metric').value!=='binary';
+ $('null').textContent='Coupled 的二阶汇总层逐一去掉一个布局后，匹配率范围为 '+(100*Math.min(...stats.drop_one)).toFixed(1)+'% 至 '+(100*Math.max(...stats.drop_one)).toFixed(1)+'%。按布局交换硬币和支架标签，256 种组合中有 '+Math.round(256*stats.tail)+' 种达到或超过原值。此项为事后探索，未做多重比较校正。';
+ const choice=$('metric').value;$('scores').replaceChildren();
+ for(const [key,label] of Object.entries({spatial:'空间特征',pool:'二阶汇总',code:'视觉编码',state:'循环状态',arm:'关节指令',jaw:'夹爪指令'})){
+  const tr=$('scores').insertRow();tr.insertCell().textContent=label;
+  for(const [model] of models){
+   const stats=data.diagnostics[model][choice==='sham'?'sham':'cross'][key];
+   tr.insertCell().textContent=(100*(choice==='binary'?stats.coin_vs_stand:stats.accuracy)).toFixed(1)+'%';
+  }
+ }
+}
+const audit=data.feedback;
+$('verify').textContent='重建 '+audit.steps+' 步原始指令，最大误差 '+audit.max_error.toExponential(2)+'。';
+for(const [key,name] of Object.entries({without_motion:'运动交互项',without_visual:'视觉差分项',without_both:'两项同时'})){
+ const g=audit[key],tr=$('impact').insertRow();
+ for(const value of [name,(g.arm_mean_rad*1000).toFixed(2)+' mrad',g.jaw_mean.toFixed(4),g.jaw_p95.toFixed(4)])tr.insertCell().textContent=value;
+}
+for(const row of data.cases.dev){const link=document.createElement('a');link.href=row.clip;link.textContent='布局 '+row.layout_id;link.target='_blank';link.rel='noopener';$('dev').append(link)}
+$('metric').onchange=renderTable;renderTable();select();
+</script>
+</html>

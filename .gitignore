@@ -36,3 +36,5 @@ Untitled
 # Local secrets
 .env
 .env.local
+
+/.runtime/

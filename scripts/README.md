@@ -8,10 +8,36 @@
 | [vlm_rubric.sh](vlm_rubric.sh) | VLM grading: `list`, `eval`, `judge`, `status`, `apply`, `restore` |
 | [install.sh](install.sh) | One-time environment setup (conda, Isaac Sim, submodules) |
 | [init_assets.sh](init_assets.sh) | Download robot/object assets |
+| [download_vpp2.sh](download_vpp2.sh) | Download the VPP2 `joint2b_s100000` evaluation bundle and Wan encoders directly from ModelScope |
 | [eval_policy.sh](eval_policy.sh) | Isaac Sim eval client (called by `robodojo.sh client` and XPolicyLab) |
 
 Use `bash scripts/vlm_rubric.sh list` to list tasks with VLM grading rules.
 For batch grading, use `bash scripts/vlm_rubric.sh eval`. For a single saved run, use `bash scripts/vlm_rubric.sh judge --run-dir <dir>`.
+
+## VPP2 evaluation weights
+
+Run from the project root on Linux with Bash, curl, GNU coreutils and flock.
+
+```bash
+bash scripts/download_vpp2.sh --probe
+bash scripts/download_vpp2.sh --dry-run
+bash scripts/download_vpp2.sh
+bash scripts/download_vpp2.sh --verify
+```
+
+The script bypasses proxy settings and curl startup files, including on redirects.
+It reads [vpp2_eval.tsv](vpp2_eval.tsv) alongside the script to check sizes
+and SHA-256 hashes for 14 files (53.51 GB total). It links
+matching encoder files from `checkpoints/shared/Wan-AI/Wan2.2-TI2V-5B`.
+Set `VPP2_REUSE_DIR` to use another local Wan directory. Keep the source directory
+available while using the links.
+
+Rerun the same download command to resume interrupted `.part` files. The script
+stores files in `checkpoints/VPP2/official/` and links the verified release into
+`XPolicyLab/policy/VPP2/` without replacing existing adapter files. See the
+[adapter instructions](../XPolicyLab/policy/VPP2/README.md) for the separate
+code and Python environment setup. For the local evaluator, follow the
+[Web integration instructions](../web/README.md#vpp2-官方权重).
 
 ## Typical eval flow
 

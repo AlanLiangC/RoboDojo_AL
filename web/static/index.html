@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>RoboDojo · 测评工作台</title>
+    <link rel="stylesheet" href="static/style.css?v=7" />
+    <script defer src="static/app.js?v=14"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row">
+        <div class="brand row">
+          <svg viewBox="0 0 36 36" width="36" fill="currentColor">
+            <path d="M2 10 18 1l15 8-6 4-9-5-10 6v11L2 21Z" />
+            <path d="m12 16 6-4 6 4-6 4v7l10-6v-5l6-4v13L18 35l-6-4Z" />
+            <path d="m2 25 6 4v-7l-6-4Z" opacity=".5" /></svg
+          >RoboDojo
+        </div>
+        <nav class="row">
+          <button data-page="desk"><i data-i="desk"></i>测评工作台</button
+          ><button data-page="library"><i data-i="box"></i>策略库 <small id="count"></small></button
+          ><button data-page="history"><i data-i="history"></i>运行记录</button>
+        </nav>
+        <div class="grow"></div>
+        <div class="row gpu" id="gpu"></div>
+        <span id="net" role="status">连接中</span>
+      </div>
+    </header>
+    <main class="wrap" hidden>
+      <div id="ongoing" hidden></div>
+      <section id="desk">
+        <div class="panel config">
+          <div class="heading row">
+            <i data-i="settings"></i>
+            <h2>测评配置</h2>
+            <span class="grow"></span
+            ><button class="bare" id="reset" title="恢复默认配置"><i data-i="reset"></i>重置</button>
+          </div>
+          <form id="form">
+            <label>基准 <em>Benchmark</em></label>
+            <div class="seg row">
+              <button data-bench="RoboDojo" type="button"><i data-i="box"></i>RoboDojo</button
+              ><button data-bench="RoboTwin" type="button"><i data-i="twin"></i>RoboTwin</button>
+            </div>
+            <label for="task">任务 <em>Task</em></label>
+            <button class="field" id="task" type="button"></button>
+            <div class="row split">
+              <label for="policy">策略 <em>Policy</em></label
+              ><button id="browse" type="button" class="bare accent">浏览策略库 <i data-i="arrow"></i></button>
+            </div>
+            <button class="field" id="policy" type="button"></button>
+            <label for="suite">场景 <em>Suite</em></label>
+            <select id="suite"></select>
+            <div class="pair">
+              <div>
+                <label for="seed">种子 <em>Seed</em></label
+                ><input id="seed" type="number" required min="0" />
+              </div>
+              <div>
+                <label for="episodes">回合 <em>Episodes</em></label>
+                <div class="step row">
+                  <button id="minus" aria-label="减少回合" type="button">−</button
+                  ><input id="episodes" type="number" min="1" required /><button
+                    id="plus"
+                    aria-label="增加回合"
+                    type="button"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="grow"></div>
+            <div id="limits"></div>
+            <div id="hint"></div>
+            <button id="start" class="primary"></button>
+          </form>
+        </div>
+        <div class="panel console" id="console">
+          <div class="heading row">
+            <i data-i="monitor"></i>
+            <h2 id="title">仿真监视器</h2>
+            <span id="stepInfo"></span><span id="state"></span><span class="grow"></span
+            ><button id="log" class="bare"><i data-i="terminal"></i>日志</button
+            ><button class="bare" id="expand" title="全屏"><i data-i="expand"></i></button>
+          </div>
+          <div class="view" id="view">
+            <div class="screen">
+              <video id="video" playsinline preload="auto" muted></video><img id="live" alt="仿真画面" />
+            </div>
+            <div id="cameras">
+              <button data-cam="main">01　主视角</button><button data-cam="left">02　左腕</button
+              ><button data-cam="right">03　右腕</button>
+            </div>
+            <button id="restore"><i data-i="desk"></i>全部视角</button>
+            <div id="splash"></div>
+          </div>
+          <div class="row controls">
+            <select id="episode" aria-label="回放回合"></select
+            ><button class="bare" id="play" aria-label="播放或暂停"></button><span id="position">00:00</span
+            ><input type="range" min="0" max="1000" value="0" id="seek" aria-label="回放进度" /><span
+              id="duration"
+              >00:00</span
+            ><button class="bare" id="speed">1×</button
+            ><a id="save" title="下载回放"><i data-i="download"></i></a>
+          </div>
+          <div id="timeline" hidden></div>
+          <div class="row meta" id="meta"></div>
+          <div class="metrics" id="metrics"></div>
+        </div>
+      </section>
+      <section id="library" hidden>
+        <div class="hero panel">
+          <svg id="wave" viewBox="0 0 700 200" preserveAspectRatio="none" aria-hidden="true"></svg
+          ><b class="eyebrow">ROBODOJO　/　POLICY HUB</b>
+          <h1>官方策略库</h1>
+          <div id="stats"></div>
+          <div class="row filters">
+            <button id="libtask"></button
+            ><select id="libseed" aria-label="策略种子"></select>
+          </div>
+        </div>
+        <div class="row tools">
+          <div class="row" id="filters"></div>
+          <span class="grow"></span
+          ><label class="search"
+            ><i data-i="search"></i><input type="search" placeholder="搜索策略名称" id="query"
+          /></label>
+        </div>
+        <div id="cards"></div>
+      </section>
+      <section id="records">
+        <div class="row tools">
+          <h2 id="recTitle"></h2>
+          <span class="grow"></span
+          ><select id="scope" aria-label="记录类型">
+            <option value="">全部记录</option>
+            <option value="eval">测评</option>
+            <option value="download">下载</option>
+            <option value="error">异常</option></select
+          ><button id="export"><i data-i="download"></i>导出 JSON</button
+          ><button id="more" class="bare" data-page="history">全部记录 <i data-i="arrow"></i></button>
+        </div>
+        <div class="panel" id="rows"></div>
+      </section>
+    </main>
+    <dialog id="modal">
+      <div class="heading row">
+        <h2 id="caption"></h2>
+        <span class="grow"></span><button class="bare" id="close" aria-label="关闭"><i data-i="x"></i></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

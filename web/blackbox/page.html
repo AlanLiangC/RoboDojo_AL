@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BlackBox · 投币实验室</title>
+<style>
+@font-face{font-family:Han;src:url(han.ttf)}
+:root{color-scheme:dark;--fg:#ecf1fa;--dim:#a8b6c9;--blue:#8bbcff;--amber:#ffc071;--mint:#75efc1;--line:#2a3649}
+*{box-sizing:border-box}
+body{background:#090d16;color:var(--fg);font:15px/1.65 system-ui,Han,sans-serif;margin:0}
+main{width:min(1310px,94%);margin:32px auto}
+header,nav,.row,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+section,footer{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+article{padding:16px;background:#111a29;border:1px solid var(--line);border-radius:16px;min-width:0}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3vw,38px);letter-spacing:-.6px}h2{font-size:20px}h3{font-size:16px}p,small{color:var(--dim)}
+b,output,.id{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.id{color:var(--mint);letter-spacing:2px;font-size:13px}b{color:var(--amber)}
+select,button{color:var(--fg);font:inherit;background:#1c293f;border:1px solid #374761;padding:6px 12px;border-radius:8px;cursor:pointer}
+nav{justify-content:start}a{color:var(--blue);text-decoration:none}
+button:hover,button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}
+.grid{display:grid;grid-template-columns:1.28fr 1fr;gap:16px;margin:16px 0}
+video,canvas,img{display:block;width:100%;border-radius:6px;background:#080e17}
+video{aspect-ratio:2;margin:13px 0}
+#overlay{height:138px;image-rendering:auto}canvas{margin:8px 0;cursor:crosshair;image-rendering:pixelated}#heat{height:158px}#jaw{height:86px}
+#seek{flex:1;min-width:70px;accent-color:var(--mint)}.blue{color:var(--blue)}.yellow{color:var(--amber)}
+#stats{border-collapse:collapse;width:100%;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid var(--line);padding:6px 2px}
+th:first-child,td:first-child{text-align:left}th{color:var(--dim)}
+.pane{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pane button{padding:4px;min-width:0}img{aspect-ratio:4/3;object-fit:contain}
+#stats .strong{background:#1b3040;color:var(--mint)}
+#summary{display:flex;gap:10px 30px;flex-wrap:wrap;margin:10px 0}#figures{display:flex;gap:18px;flex-wrap:wrap}#figures b{display:block;font-size:24px}
+footer{font-size:13px}
+@media(max-width:870px){main{margin:14px auto}.grid{grid-template-columns:minmax(0,1fr)}article{padding:10px}body,select,button{font-size:13px}#stats{font-size:12px}th,td{padding:5px 1px}#figures{gap:10px}#figures b{font-size:19px}}
+</style>
+<main>
+<header><div><div class="id">ROBODOJO　 /　 BLACKBOX</div><h1>随机网络能理解投币吗？</h1></div><div id="figures"><small>参数与常量<b>1,915,992</b></small><small>留出成功<b id="total"></b></small><small>抬升达 8 cm<b id="lift"></b></small></div></header>
+<section>
+<div class="row"><h2>01　仿真回放与循环记忆</h2><nav><select id="stage" aria-label="实验分组"><option value="test">冻结版 · 留出</option><option value="base">第一版 · 开发</option><option value="local">第二版 · 开发</option><option value="final">冻结版 · 开发</option></select><select id="choice" aria-label="布局"></select></nav></div>
+<div class="grid">
+<article>
+<div class="row"><h3 id="label"></h3><b id="score"></b></div>
+<video playsinline muted preload="auto" id="film" aria-label="三路相机"></video>
+<div class="row"><button id="play">播放</button><input type="range" id="seek" min="0" value="0" aria-label="动作"><output id="step"></output><select id="rate" aria-label="倍速"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+</article>
+<article>
+<div class="row"><h3>512 维记忆</h3><small>负值 <span class="blue">■</span>　零　<span class="yellow">■</span> 正值</small></div>
+<canvas id="heat" width="300" height="512" aria-label="隐藏层激活"></canvas>
+<div class="row"><h3>夹爪开度指令</h3><output id="grip"></output></div>
+<canvas id="jaw" width="600" height="150" aria-label="左右夹爪指令"></canvas>
+<small>横轴为动作步，点图跳转。记忆色阶量化为 8 位。夹爪指令 0 为闭合，1 为张开。</small>
+</article>
+</div>
+<article style="margin-bottom:12px">
+<div class="row"><h3>留出组 · 左右夹爪开度指令之差</h3><small>28 对曲线的平均相关系数　<b id="corr"></b></small></div>
+<canvas id="overlay" width="1500" height="176" aria-label="8 个留出布局左减右开度差"></canvas>
+<small>横轴为 300 步。上方左爪张得更开，下方右爪张得更开。<span style="color:var(--mint)">绿色为当前留出布局</span>，灰色为其他留出布局。点击可同步跳转。</small></article>
+<p>三个版本共用一组随机种子。开发组为种子 0 的布局 0 至 3，留出组为种子 2 的布局 12 至 19。四环境并行，每回合最多 300 步。另有一次工作台单环境复测，得分 0，单独记录。</p>
+</section>
+<section>
+<div class="row"><h2>02　隐藏一个物体后，内部变化能否跨布局匹配？</h2>
+<select id="probe" aria-label="诊断布局"></select></div>
+<div class="grid">
+<article>
+<div class="pane" id="images"></div>
+<p>独立渲染的诊断画面。点击可在新标签页查看原图。图中展示头部相机。每次只隐藏一个物体的外观，下一次采样前恢复。所有输入都包含三路 RGB。</p>
+</article>
+<article>
+<div class="row"><h3>三选一匹配率</h3><small>随机参照 33.3%</small></div>
+<table id="stats"><thead><tr><th>表示</th><th>正序</th><th>逆序</th><th>交叉</th><th>空对照</th></tr></thead><tbody></tbody></table>
+<p>每次取一个其他布局作参考，按余弦相似度匹配“显示与隐藏”的向量差。逆序反转隐藏次序。交叉列让两种顺序互为参考，取双向均值。空对照只重复渲染。每个方向的 168 次比较来自相同的 8 个布局，彼此相关。</p>
+</article>
+</div>
+<article><h3>二阶汇总特征的交叉匹配率</h3><div id="summary"></div><p>只比较硬币和支架时，二选一匹配率为 <b id="binary"></b>，随机参照为 50%。</p></article><p style="margin-top:12px">高匹配率可能来自面积、材质、位置或渲染顺序。这里测量的是对画面变化的响应，不能证明网络知道物体的用途。固定画面下重复推理 12 步，记忆干预则固定第 13 步画面，仅替换前 12 步的记忆。</p>
+</section>
+<footer><small>ARX X5　·　3 RGB　·　25 FPS　·　固定权重</small><nav><a href="freeze.json">冻结清单</a><a href="results.json">全部回合</a><a href="analysis.json">正序</a><a href="reversed.json">逆序</a><a href="cross.json">交叉</a><a href="sham.json">空对照</a></nav></footer>
+</main>
+<script>
+const report=__REPORT__,traces=__DATA__,$=id=>document.getElementById(id),video=$('film'),rows=report.cases;
+const test=rows.filter(x=>x.tag==='test');$('total').textContent=test.filter(x=>x.success).length+' / '+test.length;$('lift').textContent=test.filter(x=>x.score>=20).length+' / '+test.length;
+const heat=$('heat').getContext('2d'),jaw=$('jaw').getContext('2d');
+let map,trace,max,request;
+$('corr').textContent=report.mean_grip_correlation.toFixed(3);
+const overlay=$('overlay').getContext('2d');
+function plot(selected){
+ overlay.clearRect(0,0,1500,176);
+ overlay.strokeStyle='#384860';overlay.lineWidth=1;overlay.beginPath();overlay.moveTo(0,88);overlay.lineTo(1500,88);overlay.stroke();
+ for(const i of [...test.map((_,j)=>j).filter(j=>j!==selected),selected]){
+  if(i>=test.length)continue;
+  overlay.strokeStyle=i===selected?'#75efc1':'#a8b6c982';overlay.lineWidth=i===selected?3.8:2;
+  overlay.beginPath();traces[i].grip.forEach(([l,r],j)=>overlay.lineTo(j*1500/299,88-(l-r)*.084));overlay.stroke();
+ }
+}
+function draw(k){
+ k=Math.max(0,Math.min(k,max));$('seek').value=k;$('step').value=(k+1)+' / '+(max+1);
+ heat.putImageData(map,0,0);heat.fillStyle='white';heat.fillRect(k,0,1,512);
+ jaw.clearRect(0,0,600,150);jaw.lineWidth=2.8;
+ for(let i=0;i<2;i++){
+ jaw.strokeStyle=i?'#ffc071':'#8bbcff';jaw.beginPath();trace.grip.forEach((v,t)=>jaw.lineTo(2*t,146-v[i]*.142));jaw.stroke();
+ }
+ jaw.fillStyle='white';jaw.fillRect(2*k,0,1.5,150);
+ $('grip').innerHTML='<span class="blue">L '+(trace.grip[k][0]/1000).toFixed(3)+'</span>　<span class="yellow">R '+(trace.grip[k][1]/1000).toFixed(3)+'</span>';
+}
+function jump(k){video.pause();video.currentTime=k/25;draw(k)}
+function select(){
+ video.pause();const j=+$('choice').value,row=rows[j];trace=traces[j];max=row.steps-1;
+ $('overlay').parentElement.hidden=row.tag!=='test';if(row.tag==='test')plot(j);
+ $('seek').max=max;video.src=row.clip;video.playbackRate=+$('rate').value;
+ $('label').textContent='种子 '+row.seed+'　/　布局 '+row.layout_id;$('score').textContent=row.score+' 分　'+(row.success?'成功':'失败');
+ map=heat.createImageData(300,512);
+ const raw=atob(trace.heat);for(let i=0;i<raw.length;i++){
+ const z=(raw.charCodeAt(i)<<24)>>24,c=z<0?[129,181,255]:[255,175,89];
+ const idx=4*(Math.floor(i/(max+1))*300+i%(max+1));
+ for(let k=0;k<3;k++)map.data[idx+k]=[12,18,29][k]+c[k]*Math.abs(z)/127;
+ map.data[idx+3]=255}
+ draw(0);
+}
+function group(){
+ $('choice').replaceChildren();
+ rows.forEach((r,i)=>{if(r.tag===$('stage').value)$('choice').add(new Option('布局 '+r.layout_id,i))});select();
+}
+function tick(){draw(Math.floor(video.currentTime*25));if(!video.paused)request=requestAnimationFrame(tick)}
+video.onplay=()=>{$('play').textContent='暂停';tick()};
+video.onpause=()=>{cancelAnimationFrame(request);$('play').textContent='播放'};
+$('play').onclick=()=>video.paused?video.play():video.pause();$('seek').oninput=e=>jump(+e.target.value);
+$('rate').onchange=()=>video.playbackRate=+$('rate').value;
+for(const id of ['heat','jaw','overlay'])$(id).onclick=e=>jump(Math.round(max*e.offsetX/e.target.clientWidth));
+$('choice').onchange=select;$('stage').onchange=group;group();
+const keys={pixels:'降采样像素',spatial:'空间特征',pool:'二阶汇总特征',encoding:'混合编码',memory:'循环记忆',arm:'关节指令',jaw:'夹爪指令',swap_arm:'记忆干预 · 关节',swap_jaw:'记忆干预 · 夹爪'};
+for(const [key,label] of Object.entries(keys)){
+ const tr=$('stats').tBodies[0].insertRow();if(key==='pool'||key==='memory')tr.className='strong';
+ tr.insertCell().textContent=label;
+ for(const set of ['statistics','reversed','cross','sham'])tr.insertCell().textContent=(100*report[set].metrics[key].accuracy).toFixed(1)+'%';
+}
+const pool=report.cross.metrics.pool;
+$('summary').innerHTML=['硬币','硬币支架','存钱罐'].map((label,i)=>'<span>'+label+'　<b>'+((pool.forward.confusion[i][i]+pool.backward.confusion[i][i])*50).toFixed(1)+'%</b></span>').join('');
+$('binary').textContent=(pool.coin_vs_stand*100).toFixed(1)+'%';
+for(let i=12;i<20;i++)$('probe').add(new Option('布局 '+i,i));
+function show(){
+ $('images').replaceChildren();
+ for(const [key,name] of Object.entries({repeat:'全部可见',coin0:'隐藏硬币',vertical_coin_stand:'隐藏支架',piggy_bank:'隐藏存钱罐'})){
+ const a=document.createElement('a');a.href=$('probe').value+'-'+key+'.png';a.target='_blank';a.rel='noopener';a.innerHTML='<img src="'+a.href+'" alt="'+name+'">'+name;$('images').append(a)
+ }
+}
+$('probe').onchange=show;show();
+</script>
+</html>

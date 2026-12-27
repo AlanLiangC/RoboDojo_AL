@@ -64,6 +64,10 @@ def create_eval_env(config, app, resume_state=None, **kwargs):
 
     class EvalEnv(task_class):
         def __init__(self, config, app, resume_state=None, **kwargs):
+            if os.environ.get("EVAL_WEB_DIR"):
+                from web.common import progress
+
+                progress(Path(os.environ["EVAL_WEB_DIR"]), "初始化机器人和相机")
             super().__init__(config, app, **kwargs)
             self.eval_cfg = config.eval_cfg
             self.config_name = self.eval_cfg.get("config_name", None)
@@ -204,6 +208,8 @@ def create_eval_env(config, app, resume_state=None, **kwargs):
             )
 
             self.deploy_cfg = config.deploy_cfg
+            if os.environ.get("EVAL_WEB_ACTION"):
+                self.deploy_cfg["action_type"] = os.environ["EVAL_WEB_ACTION"]
             self.port = self.deploy_cfg.get("port", None)
             if self.port is None:
                 raise ValueError("Port must be specified in deploy_cfg for the policy server!")
@@ -274,6 +280,10 @@ def create_eval_env(config, app, resume_state=None, **kwargs):
                 else:
                     self.current_env_seed_map[idx] = seed[idx]
 
+            if os.environ.get("EVAL_WEB_DIR"):
+                from web.common import progress
+
+                progress(Path(os.environ["EVAL_WEB_DIR"]), "初始化场景", episode=len(self.eval_result["details"]) + 1)
             super().reset(seed=self.env_seeds, options=options)
             self.obs_manager.reset()  # Reset observation manager for the next episode
             self.setup_scene()
@@ -349,6 +359,12 @@ def create_eval_env(config, app, resume_state=None, **kwargs):
 
         def eval_one_episode(self):
             policy_name = self.deploy_cfg["policy_name"]
+            # The stock single-env rollout loop only forwards observations and actions.
+            if os.environ.get("EVAL_WEB_DIR"):
+                from web.common import COIN_POLICIES
+
+                if policy_name in COIN_POLICIES.values():
+                    policy_name = "demo_policy"
             try:
                 eval_module = __import__(
                     f"XPolicyLab.policy.{policy_name}.deploy",
@@ -957,6 +973,10 @@ def create_eval_env(config, app, resume_state=None, **kwargs):
                 videos.append((env_idx, index, "success" if success else "fail"))
 
             self._commit_batch(records, videos)
+            if os.environ.get("EVAL_WEB_DIR"):
+                from web.observer import commit
+
+                commit(self, records)
             self._refresh_manifest()
 
         def _commit_batch(self, records, videos=()):
@@ -1091,6 +1111,10 @@ def create_eval_env(config, app, resume_state=None, **kwargs):
             vision = frame.get("vision") if isinstance(frame, dict) else None
             if not vision:
                 return
+            if os.environ.get("EVAL_WEB_DIR"):
+                from web.observer import observe
+
+                observe(self, vision)
             writers = self.video_writers.setdefault(env_idx, {})
             fps = self.obs_manager.collect_freq
             for cam_key, cam_data in vision.items():

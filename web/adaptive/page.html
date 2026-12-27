@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DojoNet A · 投币复盘</title>
+<style>
+@font-face{font-family:Han;src:url(han.ttf)}
+:root{color-scheme:dark;--line:#29313e;--mint:#75f2c2;--ice:#94b6ff;--muted:#abb8c9;--bg:#111721}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 78% 0,#102629,transparent 40%),#090e15;color:#f2f5ff;font:15px/1.6 system-ui,Han,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1380px;width:94%;margin:28px auto 60px}
+header,nav,.row,footer,.name{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(26px,3vw,40px);letter-spacing:-1px}h2{font-size:21px}
+p,small,footer{color:var(--muted)}small,footer{font-size:13px}em,code{font:13px monospace;color:var(--mint);letter-spacing:1px}
+mark{background:none;color:var(--mint)}a{color:var(--ice);text-decoration:none}
+button,select{border:1px solid #394454;background:#18212d;color:inherit;cursor:pointer;font:inherit;border-radius:8px;padding:6px 13px;max-width:100%}
+button:hover,select:hover{border-color:var(--mint)}
+#play{background:var(--mint);color:#04241c;font-weight:bold;min-width:78px}
+#case{color:#fdcf77;border-color:#645435;background:#251f17}
+nav{border-top:1px solid var(--line);padding:16px 0 4px;margin-top:18px}
+#summary{margin:8px 0 14px;color:var(--muted)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+article,section{border:1px solid var(--line);background:var(--bg);border-radius:14px;min-width:0;overflow:hidden}
+article{color:var(--ice)}article+article{color:var(--mint)}
+.name{padding:10px 15px;font-size:16px;font-weight:650}
+video{display:block;width:100%;aspect-ratio:2;background:#04080c}
+article p{padding:7px 15px;font-size:13px}
+section{margin-top:14px;padding:16px 20px}
+#seek{flex:1;min-width:85px;accent-color:var(--mint);cursor:pointer}#step{font:14px monospace}
+canvas{display:block;width:100%;height:93px;margin:8px 0 2px;cursor:crosshair}
+#hint{font-size:13px;color:#f9c566}
+table{width:100%;border-collapse:collapse;margin:12px 0;text-align:right;white-space:nowrap}
+th,td{padding:9px 14px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}th{font-weight:400;color:var(--muted)}
+tr.active{background:#182932}td button{color:var(--mint);border:0;background:none;padding:0}
+td button:hover{text-decoration:underline}
+.scroll{overflow:auto}footer{margin-top:14px}#profile{border-left:3px solid var(--mint);padding:0 15px}
+#profile strong{font-size:23px}
+@media(max-width:740px){main{margin-top:15px}.views{grid-template-columns:1fr;gap:8px}section{padding:12px}button,select{font-size:14px;padding:6px 9px}.name{padding:6px 11px;font-size:14px}article p{padding:4px 11px}th,td{padding:8px}#profile strong{font-size:19px}.row{gap:6px}#step{font-size:12px}#seek{order:5;flex-basis:100%}nav{margin-top:12px}}
+</style>
+<main>
+<header><div><em>ROBODOJO　/　DEPOSIT COIN</em><h1>DojoNet <mark>A</mark>　投币复盘</h1></div>
+<div id="profile"></div></header>
+<nav><div class="row"><select aria-label="实验组" id="group"></select><select aria-label="种子和布局" id="layout"></select><button id="next">下一局 →</button></div>
+<button id="case">对比两次空抓重试 ↗</button></nav>
+<div id="summary"></div>
+<div class="views">
+<article><div class="name"><span></span><span></span></div><video playsinline muted preload="auto"></video><p></p></article>
+<article><div class="name"><span></span><span></span></div><video playsinline muted preload="auto"></video><p></p></article>
+</div>
+<section>
+<div class="row"><button id="play">播放</button><button id="prev" aria-label="上一帧">−1</button><button id="forward" aria-label="下一帧">+1</button>
+<input type="range" id="seek" min="0" value="0" aria-label="步序"><span id="step"></span>
+<select id="speed" aria-label="播放速度"><option>0.25</option><option>0.5</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<canvas aria-label="硬币相对初始高度对比"></canvas>
+<div class="row"><small id="height"></small><span id="hint"></span><small id="offset"></small></div>
+</section>
+<section>
+<h2>逐版结果</h2>
+<p>每行均可切换回放。胜负只看最终投币是否成功，20 分单列。开发组用于改参数，留出组在权重冻结后只取首次成绩。</p>
+<div class="scroll"><table><thead><tr><th>实验</th><th>对照成功</th><th>候选成功</th><th>候选 20 分</th><th>候选均分</th><th>候选重试</th><th>新增 / 丢失成功</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p>追加组在看过首批结果后选定，权重未变。A−Δ 只关闭新增的腕部投币修正。延长开爪只跑种子 1 的四局。干预组在动作 74–95 将两爪开度指令改为 0.45。A 复测的布局 32–35 用独立进程，36–39 复用了原 G 的进程。最后一行复用后四局录像。干预和复测均不计入首次评测。相同布局复位后仍可能出现位姿和渲染差异。</p>
+</section>
+<section><h2>同一帧图像能改变动作吗？</h2>
+<p id="audit"></p>
+</section>
+<footer><span>每秒 25 帧 · 步序从 0 开始 · 短片结束后保留末帧 · 高度及初始位姿仅供复盘</span><a href="results.json" download>下载结果和模型指纹 ↓</a></footer>
+</main>
+<script>
+const {groups,freeze,audit}=__DATA__;
+const $=id=>document.getElementById(id),videos=[...document.querySelectorAll('video')],group=$('group'),layout=$('layout'),seek=$('seek');
+$('audit').textContent='在开发组的 '+audit.length+' 帧投币观测中，单独关闭新增腕部修正，有 '+audit.filter(r=>r.max_joint_change>0).length+' 帧的当步关节指令发生变化。最大变化为 '+Math.max(...audit.map(r=>r.max_joint_change)).toFixed(4)+' 弧度。两次输入的图像、关节和记忆完全相同。整局效果见上表的腕部修正对照。';
+const ratio=x=>x.success+'/'+x.n;
+const total=side=>groups.filter(g=>['test','extra'].includes(g.id)).reduce((a,g)=>({success:a.success+g[side].success,n:a.n+g[side].n}),{success:0,n:0});
+$('profile').innerHTML='<small>首次与追加合计　G → A</small><br><strong>'+ratio(total('left'))+' → <mark>'+ratio(total('right'))+'</mark></strong>　<small>'+(freeze.model.parameters+freeze.model.constants).toLocaleString('en-US')+' 参数及常量</small>';
+groups.forEach((g,i)=>{
+ group.add(new Option(g.title,i));
+ const row=$('scores').insertRow();
+ row.innerHTML='<td><button>'+g.title+'</button></td>'+[g.a+'　'+ratio(g.left),g.b+'　'+ratio(g.right),g.right.partial,g.right.score.toFixed(2),g.right.retry,g.wins+' / '+g.losses].map(x=>'<td>'+x+'</td>').join('');
+ row.querySelector('button').onclick=()=>{choose(i);group.scrollIntoView({block:'center'})};
+});
+let g,pair,limit=0,frame=0,running=false,request=0,master=0;
+function pause(){running=false;cancelAnimationFrame(request);for(const v of videos)v.pause();$('play').textContent='播放'}
+function choose(index,key=0,pos=0){
+ group.value=index;g=groups[index];layout.replaceChildren();
+ g.pairs.forEach(({left:l,right:r},i)=>layout.add(new Option('种子 '+l.seed+' · 布局 '+l.layout_id+'　'+l.score+' → '+r.score,i)));
+ layout.value=key;
+ [...$('scores').rows].forEach((r,i)=>r.classList.toggle('active',index===i));
+ $('summary').textContent=g.title+'　'+g.a+' 成功 '+ratio(g.left)+'　→　'+g.b+' 成功 '+ratio(g.right)+'　·　新增成功 '+g.wins+' 局，丢失成功 '+g.losses+' 局';
+ loadPair(pos);
+}
+function loadPair(pos=0){
+ pause();pair=g.pairs[layout.selectedIndex];const traces=[pair.left,pair.right];
+ limit=Math.max(...traces.map(r=>r.steps))-1;seek.max=limit;master=pair.left.steps>pair.right.steps?0:1;
+ $('offset').textContent='初始硬币差异　'+pair.mm+' mm　'+pair.deg+'°';
+ $('hint').textContent=traces.map((r,i)=>r.retry===null?'':[g.a,g.b][i]+' 在第 '+r.retry+' 步触发重试').filter(Boolean).join('　');
+ videos.forEach((v,i)=>{
+  const r=traces[i],box=v.parentElement;
+  box.querySelector('span').textContent='DojoNet '+[g.a,g.b][i];
+  box.querySelector('span+span').textContent=(r.success?'成功':'未成功')+' · '+r.score+' 分';
+  box.querySelector('p').textContent=[r.relay?'双臂交接':'单臂投币',r.scan?'二次观察':'首帧定位',r.retry!==null?'触发重试':'无重试',r.steps+' 步'].join('　/　');
+  v.onloadedmetadata=()=>sync(v,frame);
+  v.onerror=()=>{$('hint').textContent='无法播放 '+r.video+'，请检查录像文件及浏览器编码支持。'};
+  v.src=r.video;v.playbackRate=Number($('speed').value);
+ });
+ jump(pos);
+}
+function sync(v,f){if(v.readyState>=1)v.currentTime=Math.min(f/25,Math.max(0,v.duration-.038))}
+function jump(n){pause();frame=Math.max(0,Math.min(limit,Math.round(n)));videos.forEach(v=>sync(v,frame));draw()}
+function draw(){
+ if(!pair)return;
+ seek.value=frame;$('step').textContent=frame+' / '+limit;
+ const c=document.querySelector('canvas'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio;
+ c.width=w*d;c.height=h*d;const ctx=c.getContext('2d');ctx.scale(d,d);
+ const data=[pair.left,pair.right],colors=['#94b6ff','#75f2c2'];
+ const low=Math.min(-20,...data.flatMap(r=>r.height)),high=Math.max(200,...data.flatMap(r=>r.height));
+ const x=t=>t*w/limit,y=z=>h-6-(h-12)*(z-low)/(high-low);
+ function line(a,b,u,v,color){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);ctx.stroke()}
+ for(let i=0;i<=200;i+=100)line(0,y(i),w,y(i),'#344052');
+ data.forEach((r,i)=>{
+   ctx.strokeStyle=colors[i];ctx.lineWidth=2;ctx.beginPath();
+   r.height.forEach((z,t)=>ctx.lineTo(x(t),y(z)));ctx.stroke();
+   if(r.retry!==null)line(x(r.retry),0,x(r.retry),h,'#ffc267');
+ });
+ ctx.lineWidth=1;line(x(frame),0,x(frame),h,'white');
+ $('height').innerHTML='相对高度　'+data.map((r,i)=>'<span style="color:'+colors[i]+'">'+[g.a,g.b][i]+' '+r.height[Math.min(frame,r.steps-1)]+' mm</span>').join('　');
+}
+function tick(){
+ if(!running)return;
+ const v=videos[master],other=videos[1-master];
+ if(v.ended){jump(limit);return}
+ frame=Math.min(limit,Math.floor(v.currentTime*25));
+ if(!other.ended && Math.abs(other.currentTime-v.currentTime)>.065)sync(other,frame);
+ draw();request=requestAnimationFrame(tick)
+}
+$('play').onclick=()=>{
+ if(running){pause();return}
+ if(frame===limit)jump(0);
+ running=true;$('play').textContent='暂停';
+ videos.forEach(v=>{if(!v.ended)v.play().catch(e=>{if(e.name!=='AbortError'){pause();$('hint').textContent='视频加载失败'}})});
+ tick()
+};
+$('speed').onchange=()=>videos.forEach(v=>v.playbackRate=Number($('speed').value));
+group.onchange=()=>choose(group.selectedIndex);layout.onchange=()=>loadPair();
+$('next').onclick=()=>{layout.selectedIndex=(layout.selectedIndex+1)%g.pairs.length;loadPair()};
+$('case').onclick=()=>{const i=groups.findIndex(a=>a.id==='compare');choose(i,groups[i].pairs.findIndex(p=>p.right.seed===1&&p.right.layout_id===2),85)};
+$('prev').onclick=()=>jump(frame-1);$('forward').onclick=()=>jump(frame+1);
+seek.oninput=()=>jump(+seek.value);
+document.querySelector('canvas').onclick=e=>jump(limit*e.offsetX/e.currentTarget.clientWidth);
+window.addEventListener('resize',draw);choose(0);
+</script>
+</html>

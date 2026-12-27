@@ -10,6 +10,8 @@
 
 https://private-user-images.githubusercontent.com/88101805/619409345-cc074c5d-4567-4418-8a29-1385aaba9d5b.mp4
 
+**[本地测评工作台使用说明](web/README.md)** · RoboDojo 和 RoboTwin 仿真、实时画面、结果回放
+
 ## News
 
 - **December 1, 2026**
